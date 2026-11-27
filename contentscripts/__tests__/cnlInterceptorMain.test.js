@@ -257,6 +257,12 @@ describe('cnlInterceptorMain — script element jdcheck.js injection (issue #31)
         // Minimal DOM simulation
         const doc = {
             createElement: function(tagName) {
+                // Real Document.createElement throws when called without a
+                // Document receiver ("Illegal invocation"). Mirror that so
+                // the wrapper's receiver forwarding is actually covered.
+                if (this !== doc) {
+                    throw new TypeError('Illegal invocation');
+                }
                 if (tagName.toLowerCase() === 'script') {
                     const script = {
                         tagName: 'SCRIPT',
@@ -335,11 +341,21 @@ describe('cnlInterceptorMain — script element jdcheck.js injection (issue #31)
         const { win } = makeWindow();
         runInterceptor(win);
 
-        const script = win.document.createElement('script');
-        script.src = 'http://localhost:9666/jdcheck.js';
-        win.document.body.appendChild(script);
+        // Created outside createElement (e.g. by the HTML parser) so only the
+        // appendChild hook can catch it.
+        const script = { tagName: 'SCRIPT', src: 'http://localhost:9666/jdcheck.js' };
+        win.Node.prototype.appendChild.call(win.document.body, script);
 
         expect(win.jdownloader).toBe(true);
+    });
+
+    it('forwards the document receiver to the native createElement', () => {
+        const { win } = makeWindow();
+        runInterceptor(win);
+
+        const div = win.document.createElement('div');
+
+        expect(div.tagName).toBe('DIV');
     });
 
     it('does not interfere with non-jdcheck script elements', () => {

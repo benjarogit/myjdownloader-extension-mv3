@@ -321,11 +321,12 @@
     // so the script never executes. Intercept script element creation and src
     // assignment to set window.jdownloader = true directly.
     installHook('script element jdcheck', function() {
-        const originalCreateElement = document.createElement.bind(document);
-
         override(document, 'createElement', function(original) {
             return function(tagName, options) {
-                const element = original(tagName, options);
+                // Must forward the receiver: document.createElement is
+                // Document.prototype.createElement and throws
+                // "Illegal invocation" when called unbound.
+                const element = original.call(this, tagName, options);
 
                 if (tagName && tagName.toLowerCase() === 'script') {
                     // Intercept src assignment on script elements
@@ -374,7 +375,6 @@
 
         // Also intercept appendChild/insertBefore to catch scripts added with src already set
         ['appendChild', 'insertBefore'].forEach(function(method) {
-            const originalMethod = Node.prototype[method];
             override(Node.prototype, method, function(original) {
                 return function(node, refNode) {
                     if (node && node.tagName === 'SCRIPT' && node.src && JD_CHECK_SCRIPT_PATTERN.test(node.src)) {
